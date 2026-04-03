@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contract Summarizer</title>
+
+  <!-- Tailwind CSS via CDN — no build step required -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Lora (serif) for headings, Inter (sans-serif) for body -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;1,400&display=swap" rel="stylesheet" />
+
+  <script>
+    // Extend Tailwind's default theme with our navy accent color and custom fonts.
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            navy: {
+              700: "#1e3a5f",
+              800: "#162d4a",
+              900: "#0f1f33",
+            },
+          },
+          fontFamily: {
+            serif: ["Lora", "Georgia", "serif"],
+            sans: ["Inter", "system-ui", "sans-serif"],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    body { font-family: "Inter", system-ui, sans-serif; }
+    h1, h2, h3 { font-family: "Lora", Georgia, serif; }
+
+    /* Spinner animation */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner {
+      width: 48px; height: 48px;
+      border: 4px solid #e2e8f0;
+      border-top-color: #1e3a5f;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    /* Drag-over highlight */
+    #drop-zone.drag-over {
+      border-color: #1e3a5f;
+      background-color: #f0f4f9;
+    }
+
+    /* Details/summary polish */
+    details > summary { cursor: pointer; }
+    details > summary::-webkit-details-marker { display: none; }
+  </style>
+</head>
+
+<body class="bg-stone-50 min-h-screen text-slate-800">
+
+  <!-- ═══════════════════════════════════════
+       VIEW 1: Upload
+  ════════════════════════════════════════ -->
+  <div id="view-upload" class="flex items-center justify-center min-h-screen p-4">
+    <div class="bg-white rounded-2xl shadow-md border border-stone-200 w-full max-w-lg p-8">
+
+      <!-- Header -->
+      <div class="text-center mb-8">
+        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-navy-700 mb-4">
+          <!-- Document icon -->
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+          </svg>
+        </div>
+        <h1 class="text-2xl font-semibold text-navy-800">Contract Summarizer</h1>
+        <p class="text-slate-500 mt-2 text-sm leading-relaxed">
+          Upload a legal contract PDF and receive a structured summary of its key clauses, obligations, and risk factors.
+        </p>
+      </div>
+
+      <!-- Drop Zone -->
+      <div
+        id="drop-zone"
+        class="border-2 border-dashed border-stone-300 rounded-xl p-8 text-center cursor-pointer transition-colors hover:border-navy-700 hover:bg-stone-50"
+        onclick="document.getElementById('file-input').click()"
+      >
+        <svg class="w-10 h-10 mx-auto text-slate-400 mb-3" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+        </svg>
+        <p class="text-sm text-slate-600 font-medium">Drop your PDF here, or <span class="text-navy-700 underline underline-offset-2">click to browse</span></p>
+        <p class="text-xs text-slate-400 mt-1">PDF files only · Max ~50 pages</p>
+        <p id="file-name" class="text-sm text-navy-700 font-medium mt-3 hidden"></p>
+      </div>
+
+      <input id="file-input" type="file" accept=".pdf,application/pdf" class="hidden" />
+
+      <!-- Error message -->
+      <p id="upload-error" class="hidden mt-3 text-sm text-red-600 text-center"></p>
+
+      <!-- Submit button -->
+      <button
+        id="submit-btn"
+        onclick="handleSubmit()"
+        class="mt-5 w-full bg-navy-700 hover:bg-navy-800 text-white font-medium py-3 px-6 rounded-xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+        disabled
+      >
+        Analyze Contract
+      </button>
+
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       VIEW 2: Loading
+  ════════════════════════════════════════ -->
+  <div id="view-loading" class="hidden flex items-center justify-center min-h-screen">
+    <div class="text-center">
+      <div class="spinner mx-auto mb-6"></div>
+      <h2 class="text-xl text-navy-800 font-medium">Analyzing contract…</h2>
+      <p class="text-slate-500 text-sm mt-2">This usually takes 10–30 seconds</p>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════
+       VIEW 3: Results
+  ════════════════════════════════════════ -->
+  <div id="view-results" class="hidden">
+
+    <!-- Top bar -->
+    <header class="bg-white border-b border-stone-200 py-4 px-6 flex items-center justify-between sticky top-0 z-10 shadow-sm">
+      <h1 class="text-lg font-semibold text-navy-800">Contract Summarizer</h1>
+      <button
+        onclick="resetToUpload()"
+        class="text-sm text-navy-700 hover:text-navy-900 border border-navy-700 hover:border-navy-900 px-4 py-1.5 rounded-lg transition-colors"
+      >
+        ← New Contract
+      </button>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+
+      <!-- Two-column grid on desktop, single column on mobile -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- ── LEFT COLUMN ── -->
+        <div class="space-y-6">
+
+          <!-- Contract metadata card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
+            <div id="result-contract-type" class="mb-4"></div>
+
+            <dl class="space-y-3 text-sm">
+              <div>
+                <dt class="text-slate-500 font-medium uppercase tracking-wide text-xs">Parties</dt>
+                <dd id="result-parties" class="mt-1 text-slate-800"></dd>
+              </div>
+              <div>
+                <dt class="text-slate-500 font-medium uppercase tracking-wide text-xs">Effective Date</dt>
+                <dd id="result-effective-date" class="mt-1 text-slate-800"></dd>
+              </div>
+            </dl>
+          </div>
+
+          <!-- Summary card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
+            <h2 class="text-base font-semibold text-navy-800 mb-3">Summary</h2>
+            <p id="result-summary" class="text-sm text-slate-700 leading-relaxed"></p>
+          </div>
+
+          <!-- Standard clauses card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
+            <h2 class="text-base font-semibold text-navy-800 mb-4">Standard Clauses</h2>
+            <dl id="result-standard-clauses" class="space-y-4 text-sm"></dl>
+          </div>
+
+        </div>
+
+        <!-- ── RIGHT COLUMN ── -->
+        <div class="space-y-6">
+
+          <!-- Notable clauses card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
+            <h2 class="text-base font-semibold text-navy-800 mb-4">Notable Clauses</h2>
+            <div id="result-notable-clauses" class="space-y-4"></div>
+          </div>
+
+          <!-- Risk flags card -->
+          <div class="bg-white rounded-2xl shadow-sm border border-stone-200 p-6">
+            <h2 class="text-base font-semibold text-navy-800 mb-4">Risk Flags</h2>
+            <ul id="result-risk-flags" class="space-y-3"></ul>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Raw JSON collapsible -->
+      <details class="mt-8 bg-white rounded-2xl shadow-sm border border-stone-200 overflow-hidden">
+        <summary class="flex items-center gap-2 px-6 py-4 text-sm font-medium text-slate-600 hover:bg-stone-50 transition-colors select-none">
+          <svg class="w-4 h-4 transition-transform details-arrow" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+          Raw JSON Response
+        </summary>
+        <pre id="result-raw-json" class="text-xs text-slate-700 bg-stone-50 p-6 overflow-x-auto leading-relaxed border-t border-stone-200"></pre>
+      </details>
+
+      <!-- Rotate arrow when open -->
+      <style>
+        details[open] .details-arrow { transform: rotate(90deg); }
+      </style>
+
+    </main>
+  </div>
+
+  <script>
+    // ─────────────────────────────────────────────
+    // State helpers
+    // ─────────────────────────────────────────────
+
+    const VIEWS = ["upload", "loading", "results"];
+
+    function showView(name) {
+      VIEWS.forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle("hidden", v !== name);
+      });
+    }
+
+    function resetToUpload() {
+      document.getElementById("file-input").value = "";
+      document.getElementById("file-name").textContent = "";
+      document.getElementById("file-name").classList.add("hidden");
+      document.getElementById("submit-btn").disabled = true;
+      document.getElementById("upload-error").classList.add("hidden");
+      showView("upload");
+    }
+
+    // ─────────────────────────────────────────────
+    // File input handling
+    // ─────────────────────────────────────────────
+
+    const fileInput = document.getElementById("file-input");
+    const dropZone  = document.getElementById("drop-zone");
+
+    fileInput.addEventListener("change", () => {
+      if (fileInput.files.length > 0) setSelectedFile(fileInput.files[0]);
+    });
+
+    // Drag and drop
+    dropZone.addEventListener("dragover", e => {
+      e.preventDefault();
+      dropZone.classList.add("drag-over");
+    });
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("drag-over"));
+    dropZone.addEventListener("drop", e => {
+      e.preventDefault();
+      dropZone.classList.remove("drag-over");
+      const file = e.dataTransfer.files[0];
+      if (file) setSelectedFile(file);
+    });
+
+    function setSelectedFile(file) {
+      const nameEl  = document.getElementById("file-name");
+      const errorEl = document.getElementById("upload-error");
+
+      if (!file.name.toLowerCase().endsWith(".pdf")) {
+        errorEl.textContent = "Please select a PDF file.";
+        errorEl.classList.remove("hidden");
+        document.getElementById("submit-btn").disabled = true;
+        return;
+      }
+
+      errorEl.classList.add("hidden");
+      nameEl.textContent = `📄 ${file.name}`;
+      nameEl.classList.remove("hidden");
+      document.getElementById("submit-btn").disabled = false;
+
+      // Sync the file to the hidden input when drag-dropped
+      if (fileInput.files.length === 0) {
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        fileInput.files = dt.files;
+      }
+    }
+
+    // ─────────────────────────────────────────────
+    // Submit
+    // ─────────────────────────────────────────────
+
+    async function handleSubmit() {
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      showView("loading");
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      try {
+        const res = await fetch("/summarize", { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          // Server returned an error — show message and go back to upload
+          showView("upload");
+          const errorEl = document.getElementById("upload-error");
+          errorEl.textContent = data.detail || "An unexpected error occurred. Please try again.";
+          errorEl.classList.remove("hidden");
+          return;
+        }
+
+        renderResults(data);
+        showView("results");
+      } catch (err) {
+        showView("upload");
+        const errorEl = document.getElementById("upload-error");
+        errorEl.textContent = "Could not reach the server. Please make sure the app is running.";
+        errorEl.classList.remove("hidden");
+      }
+    }
+
+    // ─────────────────────────────────────────────
+    // Results rendering
+    // ─────────────────────────────────────────────
+
+    const IMPORTANCE_STYLES = {
+      high:   "bg-red-100 text-red-800",
+      medium: "bg-amber-100 text-amber-800",
+      low:    "bg-blue-100 text-blue-800",
+    };
+
+    const STANDARD_CLAUSE_LABELS = {
+      termination:             "Termination",
+      governing_law:           "Governing Law",
+      confidentiality:         "Confidentiality",
+      payment_terms:           "Payment Terms",
+      limitation_of_liability: "Limitation of Liability",
+    };
+
+    function renderResults(data) {
+      // Contract type badge
+      document.getElementById("result-contract-type").innerHTML =
+        `<span class="inline-block bg-navy-700 text-white text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wide">${esc(data.contract_type)}</span>`;
+
+      // Parties
+      document.getElementById("result-parties").innerHTML =
+        data.parties.map(p => `<span class="inline-block mr-2">${esc(p)}</span>`).join("· ");
+
+      // Effective date
+      document.getElementById("result-effective-date").textContent =
+        data.effective_date || "Not specified";
+
+      // Summary
+      document.getElementById("result-summary").textContent = data.summary;
+
+      // Standard clauses
+      const scEl = document.getElementById("result-standard-clauses");
+      scEl.innerHTML = Object.entries(STANDARD_CLAUSE_LABELS).map(([key, label]) => {
+        const value = data.standard_clauses[key];
+        return `
+          <div class="${value ? "" : "opacity-50"}">
+            <dt class="text-slate-500 font-medium uppercase tracking-wide text-xs">${label}</dt>
+            <dd class="mt-0.5 text-slate-${value ? "800" : "400"}">${esc(value || "Not found in this contract")}</dd>
+          </div>`;
+      }).join("");
+
+      // Notable clauses
+      const ncEl = document.getElementById("result-notable-clauses");
+      if (data.notable_clauses.length === 0) {
+        ncEl.innerHTML = `<p class="text-sm text-slate-400 italic">No unusual clauses identified.</p>`;
+      } else {
+        ncEl.innerHTML = data.notable_clauses.map(c => {
+          const badge = IMPORTANCE_STYLES[c.importance] || IMPORTANCE_STYLES.low;
+          return `
+            <div class="border border-stone-200 rounded-xl p-4">
+              <div class="flex items-start justify-between gap-3 mb-2">
+                <h3 class="text-sm font-semibold text-slate-800">${esc(c.name)}</h3>
+                <span class="shrink-0 text-xs font-semibold px-2 py-0.5 rounded-full ${badge}">${esc(c.importance)}</span>
+              </div>
+              <p class="text-sm text-slate-600 leading-relaxed">${esc(c.summary)}</p>
+            </div>`;
+        }).join("");
+      }
+
+      // Risk flags
+      const rfEl = document.getElementById("result-risk-flags");
+      if (data.risk_flags.length === 0) {
+        rfEl.innerHTML = `<li class="text-sm text-slate-400 italic">No significant risk flags identified.</li>`;
+      } else {
+        rfEl.innerHTML = data.risk_flags.map(flag => `
+          <li class="flex gap-3 items-start bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-sm text-amber-900">
+            <span class="shrink-0 text-amber-500 mt-0.5" aria-hidden="true">⚠</span>
+            <span>${esc(flag)}</span>
+          </li>`).join("");
+      }
+
+      // Raw JSON
+      document.getElementById("result-raw-json").textContent =
+        JSON.stringify(data, null, 2);
+    }
+
+    // Escape HTML to prevent injection from contract text rendered in innerHTML
+    function esc(str) {
+      if (str == null) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>
